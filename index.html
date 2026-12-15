@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux in a Tab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a workbench instrument, calm and precise; the machine is the hero.
+   IDEA: a rack-mounted monitor with a labelled control strip beneath it.
+   PICTURE: the live Linux screen itself, presented through a WebGPU pass.
+   COLOUR and TYPE: graphite housing, paper-white ink, one signal-orange accent; Plex Sans + Plex Mono.
+   LAYOUT: screen first and wide, control strip under it, terminal + status in two columns below. */
+:root{color-scheme:light dark;
+--bg:light-dark(#e9e7e2,#121418);--panel:light-dark(#fbfaf7,#1b1e24);--line:light-dark(#d2cec6,#2c3038);
+--ink:light-dark(#1a1b1e,#ecebe6);--mute:light-dark(#5d6068,#9a9ea8);--acc:#e2552f;--ok:light-dark(#1f7a4d,#5fc28e);--bezel:#0b0c0e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,36px) max(4vw,14px) 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px;margin-bottom:16px}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0;font-weight:700;text-wrap:balance}
+.sub{color:var(--mute);margin:4px 0 0;font-size:16px}
+.pill{font:600 13px/1 "IBM Plex Mono",monospace;padding:8px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.dot.busy{background:var(--acc);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot.busy{animation:none}}
+.monitor{background:var(--bezel);border-radius:14px;padding:clamp(8px,1.4vw,16px);box-shadow:0 1px 0 #ffffff14 inset,0 18px 40px -18px #000a}
+.screen{position:relative;aspect-ratio:4/3;max-height:74vh;margin:0 auto;background:#000;border-radius:6px;overflow:hidden;outline:none;cursor:text}
+.screen:focus-visible,.screen.focus{box-shadow:0 0 0 2px var(--acc)}
+#gpu{position:absolute;inset:0;width:100%;height:100%;display:block}
+#v86box{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#v86box canvas{max-width:100%;max-height:100%;image-rendering:pixelated;width:100%;height:100%;object-fit:contain}
+#v86box>div{display:none!important}
+.gpu-on #v86box{visibility:hidden}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#d9d8d3;padding:24px;background:#000c;font:15px/1.5 "IBM Plex Mono",monospace}
+.overlay[hidden]{display:none}
+.bar{height:6px;width:min(320px,70vw);background:#ffffff22;border-radius:3px;margin:14px auto 0;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font:600 13px "IBM Plex Mono",monospace;color:#fff;background:#000b;padding:6px 10px;border-radius:6px;pointer-events:none;white-space:nowrap}
+.strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button,select,.file{font:600 14px "IBM Plex Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover,.file:hover{border-color:var(--mute)}
+button:focus-visible,select:focus-visible,.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.file{display:inline-flex;align-items:center}.file input{position:absolute;opacity:0;width:1px;height:1px}
+.spacer{flex:1}
+label.sel{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+select{font-size:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:20px}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:600}
+#term{height:300px;background:#0d0f12;border-radius:8px;padding:6px;overflow:hidden}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+dt{color:var(--mute)}dd{margin:0;font:14px "IBM Plex Mono",monospace;overflow-wrap:anywhere;text-align:right}
+.cmds{margin:14px 0 0;padding:0;list-style:none;font-size:14px}
+.cmds li{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.cmds code{font:600 14px "IBM Plex Mono",monospace;white-space:nowrap;flex:none;width:8.5em}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.row input{flex:1;min-width:140px;font:16px "IBM Plex Mono",monospace;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+pre#fileout{max-height:200px;overflow:auto;background:var(--bg);border-radius:8px;padding:10px;font:13px/1.45 "IBM Plex Mono",monospace;margin:10px 0 0;white-space:pre-wrap}
+pre#fileout:empty{display:none}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+#log{font:13px "IBM Plex Mono",monospace;color:var(--mute);margin-top:8px;min-height:1.4em}
+.drop .screen{box-shadow:0 0 0 3px var(--acc)}
+ .xterm { cursor: text; position: relative; user-select: none; -ms-user-select: none; -webkit-user-select: none; } .xterm.focus, .xterm:focus { outline: none; } .xterm .xterm-helpers { position: absolute; top: 0; z-index: 5; } .xterm .xterm-helper-textarea { padding: 0; border: 0; margin: 0; position: absolute; opacity: 0; left: -9999em; top: 0; width: 0; height: 0; z-index: -5; white-space: nowrap; overflow: hidden; resize: none; } .xterm .composition-view { background: #000; color: #FFF; display: none; position: absolute; white-space: nowrap; z-index: 1; } .xterm .composition-view.active { display: block; } .xterm .xterm-viewport { background-color: #000; overflow-y: scroll; cursor: default; position: absolute; right: 0; left: 0; top: 0; bottom: 0; } .xterm .xterm-screen { position: relative; } .xterm .xterm-screen canvas { position: absolute; left: 0; top: 0; } .xterm .xterm-scroll-area { visibility: hidden; } .xterm-char-measure-element { display: inline-block; visibility: hidden; position: absolute; top: 0; left: -9999em; line-height: normal; } .xterm.enable-mouse-events { cursor: default; } .xterm.xterm-cursor-pointer, .xterm .xterm-cursor-pointer { cursor: pointer; } .xterm.column-select.focus { cursor: crosshair; } .xterm .xterm-accessibility, .xterm .xterm-message { position: absolute; left: 0; top: 0; bottom: 0; right: 0; z-index: 10; color: transparent; pointer-events: none; } .xterm .live-region { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; } .xterm-dim { opacity: 1 !important; } .xterm-underline-1 { text-decoration: underline; } .xterm-underline-2 { text-decoration: double underline; } .xterm-underline-3 { text-decoration: wavy underline; } .xterm-underline-4 { text-decoration: dotted underline; } .xterm-underline-5 { text-decoration: dashed underline; } .xterm-overline { text-decoration: overline; } .xterm-overline.xterm-underline-1 { text-decoration: overline underline; } .xterm-overline.xterm-underline-2 { text-decoration: overline double underline; } .xterm-overline.xterm-underline-3 { text-decoration: overline wavy underline; } .xterm-overline.xterm-underline-4 { text-decoration: overline dotted underline; } .xterm-overline.xterm-underline-5 { text-decoration: overline dashed underline; } .xterm-strikethrough { text-decoration: line-through; } .xterm-screen .xterm-decoration-container .xterm-decoration { z-index: 6; position: absolute; } .xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer { z-index: 7; } .xterm-decoration-overview-ruler { z-index: 8; position: absolute; top: 0; right: 0; pointer-events: none; } .xterm-decoration-top { z-index: 2; position: relative; } 
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <div>
+      <h1>Linux in a Tab</h1>
+      <p class="sub">An i686 PC emulated in WebAssembly, booting a real 6.8 kernel with KMS graphics. The screen is drawn by your GPU through WebGPU.</p>
+    </div>
+    <span class="pill"><span class="dot busy" id="sdot"></span><span id="state">Loading</span></span>
+  </header>
+
+  <div class="monitor">
+    <div class="screen" id="screen" tabindex="0" aria-label="Linux screen. Click to type.">
+      <canvas id="gpu"></canvas>
+      <div id="v86box"><div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas></canvas></div>
+      <div class="overlay" id="ov"><div><div id="ovtext">Fetching emulator, BIOS and kernel</div><div class="bar"><i id="ovbar"></i></div></div></div>
+      <div class="hint" id="hint" hidden>Click the screen to type</div>
+    </div>
+  </div>
+
+  <div class="strip">
+    <button class="primary" id="bPause" disabled>Pause</button>
+    <button id="bReset" disabled>Restart</button>
+    <button id="bFull" disabled>Fullscreen</button>
+    <button id="bCad" disabled>Ctrl+Alt+Del</button>
+    <button id="bSave" disabled>Snapshot</button>
+    <button id="bLoad" disabled>Restore</button>
+    <label class="file" id="fLabel">Send files<input type="file" id="fIn" multiple></label>
+    <span class="spacer"></span>
+    <label class="sel">Display
+      <select id="mode">
+        <option value="0">Sharp</option>
+        <option value="1">Smooth</option>
+        <option value="2">CRT</option>
+        <option value="3">Raw canvas</option>
+      </select>
+    </label>
+    <label class="sel">System
+      <select id="os" title="Ubuntu downloads about 225 MB the first time you start it.">
+        <option value="ubuntu" selected>Ubuntu 18.04 desktop</option>
+        <option value="console">Tiny console</option>
+      </select>
+    </label>
+    <label class="sel">Network
+      <select id="relay" title="Lets apt-get reach Ubuntu's package servers through this site. Nothing else is reachable.">
+        <option value="">Off</option>
+        <option value="apt">Ubuntu packages (apt)</option>
+      </select>
+    </label>
+    <span id="netnote" class="hint" hidden>Package downloads need the Netlify copy of this page; this host blocks them.</span>
+    <label class="sel">RAM
+      <select id="ram" title="Guest RAM in MB. Big values need that much free memory on your Chromebook."><option value="64">64 MB</option><option value="128">128 MB</option><option value="256">256 MB</option><option value="512">512 MB</option><option selected value="768">768 MB</option><option value="1024">1 GB</option><option value="2048">2 GB</option><option value="3072">3 GB</option></select>
+    </label>
+  </div>
+  <div id="log"></div>
+
+  <div class="cols">
+    <section class="card">
+      <h2>Serial console (ttyS0)</h2>
+      <div id="term"></div>
+      <p class="note">A second shell on the emulated serial port. Handy for copy and paste; the screen above is tty1.</p>
+    </section>
+    <section class="card">
+      <h2>Machine</h2>
+      <dl>
+        <dt>Speed</dt><dd id="mips">–</dd>
+        <dt>Video mode</dt><dd id="vmode">–</dd>
+        <dt>Host GPU</dt><dd id="gpuname">checking…</dd>
+        <dt>Presenter</dt><dd id="pres">–</dd>
+        <dt>Guest RAM</dt><dd id="ramv">256 MB</dd>
+      </dl>
+      <ul class="cmds">
+        <li><code>gpuinfo</code><span>DRM, framebuffer and PCI devices</span></li>
+        <li><code>fbplasma 10</code><span>Animate on /dev/fb0 for 10 s</span></li>
+        <li><code>ls /mnt/host</code><span>Files sent from this page</span></li>
+        <li><code>Alt+F2</code><span>Second virtual console</span></li>
+      </ul>
+      <div class="row"><input id="gpath" placeholder="/etc/motd" aria-label="Guest file path under /mnt/host or absolute 9p path"><button id="bGet" disabled>Read file</button><button id="bCopy" hidden>Copy</button></div>
+      <pre id="fileout"></pre>
+      <p class="note">Read file reaches the shared folder: <code>/mnt/host/x</code> is <code>/x</code> here.</p>
+    </section>
+  </div>
+</div>
+
+<script src="libv86.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const log = m => { $('log').textContent = m; };
+const setState = (t, cls) => { $('state').textContent = t; $('sdot').className = 'dot ' + (cls || ''); };
+const IDB = 'linux-tab', STORE = 'snap';
+let emu = null, snapshot = null, running = false, lastIns = 0, lastT = 0;
+const src = $('v86box').querySelector('canvas');
+
+/* ---------- WebGPU presenter ---------- */
+const gpu = { ok: false, dev: null, ctx: null, pipe: null, tex: null, bind: null, ubuf: null, samp: null, w: 0, h: 0, mode: 0 };
+const WGSL = `
+struct U { src: vec2f, dst: vec2f, mode: f32, time: f32, pad: vec2f };
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var s: sampler;
+@group(0) @binding(2) var t: texture_2d<f32>;
+struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
+  var q = array<vec2f,3>(vec2f(-1.,-1.), vec2f(3.,-1.), vec2f(-1.,3.));
+  var o: V; o.p = vec4f(q[i], 0., 1.); o.uv = vec2f(q[i].x*.5+.5, .5-q[i].y*.5); return o;
+}
+@fragment fn fs(v: V) -> @location(0) vec4f {
+  // letterbox: fit the 4:3 guest image inside the output canvas
+  let ga = 4.0/3.0; let da = u.dst.x/u.dst.y;
+  var box = vec2f(1.,1.);
+  if (da > ga) { box.x = ga/da; } else { box.y = da/ga; }
+  var uv = (v.uv - .5) / box + .5;
+  if (u.mode > 1.5) { // CRT: gentle barrel
+    let c = uv*2. - 1.; uv = (c*(1. + .035*dot(c.yx,c.yx)))*.5 + .5;
+  }
+  if (any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { return vec4f(0.,0.,0.,1.); }
+  let scale = (u.dst*box)/u.src;
+  var suv = uv;
+  if (u.mode < 0.5 || u.mode > 1.5) { // sharp-bilinear: crisp texels, smooth edges
+    let tx = uv*u.src; let fl = floor(tx); let fr = fract(tx) - .5;
+    let rr = .5 - .5/max(scale, vec2f(1.));
+    let f = (fr - clamp(fr, -rr, rr))*max(scale, vec2f(1.)) + .5;
+    suv = (fl + f)/u.src;
+  }
+  var col = textureSampleLevel(t, s, suv, 0.).rgb;
+  if (u.mode > 1.5) {
+    let line = .5 + .5*cos(uv.y*u.src.y*6.2831853);
+    col *= mix(1., .72 + .28*line, clamp(scale.y - 1., 0., 1.));
+    let c = uv*2. - 1.; col *= 1. - .25*dot(c*c, c*c);
+    col = pow(col, vec3f(.95));
+  }
+  return vec4f(col, 1.);
+}`;
+async function initGPU() {
+  try {
+    if (!navigator.gpu) throw new Error('WebGPU not exposed in this browser');
+    const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!ad) throw new Error('no adapter');
+    const info = ad.info || (ad.requestAdapterInfo ? await ad.requestAdapterInfo() : {});
+    $('gpuname').textContent = [info.vendor, info.architecture, info.description].filter(Boolean).join(' · ') || 'WebGPU adapter';
+    gpu.dev = await ad.requestDevice();
+    gpu.ctx = $('gpu').getContext('webgpu');
+    gpu.fmt = navigator.gpu.getPreferredCanvasFormat();
+    gpu.ctx.configure({ device: gpu.dev, format: gpu.fmt, alphaMode: 'opaque' });
+    const mod = gpu.dev.createShaderModule({ code: WGSL });
+    gpu.pipe = gpu.dev.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' },
+      fragment: { module: mod, entryPoint: 'fs', targets: [{ format: gpu.fmt }] }, primitive: { topology: 'triangle-list' } });
+    gpu.ubuf = gpu.dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    gpu.samp = gpu.dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    gpu.dev.lost.then(i => gpuFail('device lost: ' + i.message));
+    gpu.dev.addEventListener('uncapturederror', e => gpuFail(e.error.message));
+    gpu.ok = true;
+  } catch (e) {
+    $('gpuname').textContent = 'unavailable (' + e.message + ')';
+    gpu.ok = false;
+  }
+  usePresenter();
+}
+function gpuFail(msg) { if (!gpu.ok) return; gpu.ok = false; usePresenter(); log('WebGPU stopped (' + msg + '); showing the canvas directly.'); }
+/* health check: a GPU that silently dies would otherwise leave a frozen black screen */
+setInterval(() => {
+  if (!gpu.ok) return;
+  let done = false;
+  gpu.dev.queue.onSubmittedWorkDone().then(() => { done = true; }, e => gpuFail(e.message));
+  setTimeout(() => { if (!done) gpuFail('GPU queue not responding'); }, 3000);
+}, 2000);
+function usePresenter() {
+  const on = gpu.ok && gpu.mode !== 3;
+  $('app').classList.toggle('gpu-on', on);
+  $('gpu').style.display = on ? 'block' : 'none';
+  $('pres').textContent = on ? 'WebGPU (' + ['sharp', 'smooth', 'CRT'][gpu.mode] + ')' : 'Canvas 2D';
+}
+/* Feed the texture from v86's own pixel writes: dirty rects go straight to the GPU, no readback. */
+let dirty = [], fullDirty = true;
+{
+  const P = CanvasRenderingContext2D.prototype, put = P.putImageData;
+  P.putImageData = function (img, dx, dy, sx = 0, sy = 0, sw = img.width, sh = img.height) {
+    put.apply(this, arguments);
+    if (this.canvas === src) { if (dirty.length > 64) fullDirty = true; else dirty.push([img, dx, dy, sx, sy, sw, sh]); }
+  };
+  for (const m of ['drawImage', 'fillRect', 'clearRect', 'fillText']) {
+    const f = P[m];
+    P[m] = function () { const r = f.apply(this, arguments); if (this.canvas === src) fullDirty = true; return r; };
+  }
+}
+function upload() {
+  const T = gpu.tex, W = gpu.w, H = gpu.h;
+  if (fullDirty) {
+    fullDirty = false; dirty = [];
+    const d = src.getContext('2d').getImageData(0, 0, W, H);
+    gpu.dev.queue.writeTexture({ texture: T }, d.data, { bytesPerRow: W * 4, rowsPerImage: H }, [W, H]);
+    return;
+  }
+  const list = dirty; dirty = [];
+  for (const [img, dx, dy, sx, sy, sw, sh] of list) {
+    let x0 = Math.max(sx, -dx, 0), y0 = Math.max(sy, -dy, 0);
+    const x1 = Math.min(sx + sw, img.width, W - dx), y1 = Math.min(sy + sh, img.height, H - dy);
+    if (x1 <= x0 || y1 <= y0) continue;
+    // v86's ImageData is a view into WASM memory; growth detaches it, so re-check before using it
+    if (img.data.byteLength < ((y1 - 1) * img.width + x1) * 4) { fullDirty = true; break; }
+    gpu.dev.queue.writeTexture({ texture: T, origin: [dx + x0, dy + y0] }, img.data,
+      { offset: (y0 * img.width + x0) * 4, bytesPerRow: img.width * 4, rowsPerImage: img.height }, [x1 - x0, y1 - y0]);
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!gpu.ok || gpu.mode === 3 || !src.width || !src.height) return;
+  const c = $('gpu'), dpr = Math.min(devicePixelRatio || 1, 2);
+  const W = Math.max(1, Math.round(c.clientWidth * dpr)), H = Math.max(1, Math.round(c.clientHeight * dpr));
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  if (gpu.w !== src.width || gpu.h !== src.height) {
+    gpu.tex && gpu.tex.destroy();
+    gpu.w = src.width; gpu.h = src.height;
+    gpu.tex = gpu.dev.createTexture({ size: [gpu.w, gpu.h], format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    gpu.bind = gpu.dev.createBindGroup({ layout: gpu.pipe.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: { buffer: gpu.ubuf } }, { binding: 1, resource: gpu.samp }, { binding: 2, resource: gpu.tex.createView() }] });
+    fullDirty = true;
+  }
+  try { upload(); } catch (e) { fullDirty = true; return; }
+  gpu.dev.queue.writeBuffer(gpu.ubuf, 0, new Float32Array([gpu.w, gpu.h, W, H, gpu.mode, now / 1000, 0, 0]));
+  try {
+    const enc = gpu.dev.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: gpu.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    pass.setPipeline(gpu.pipe); pass.setBindGroup(0, gpu.bind); pass.draw(3); pass.end();
+    gpu.dev.queue.submit([enc.finish()]);
+  } catch (e) { gpuFail(e.message); }
+}
+
+/* ---------- serial terminal ---------- */
+let term = null;
+function initTerm() {
+  if (!window.Terminal) { $('term').textContent = 'Terminal library did not load; use the screen above.'; return; }
+  term = new Terminal({ fontFamily: '"IBM Plex Mono", monospace', fontSize: 13, cursorBlink: true, convertEol: false,
+    theme: { background: '#0d0f12', foreground: '#e6e4de', cursor: '#e2552f' } });
+  term.open($('term'));
+  term.onData(d => emu && emu.serial0_send(d));
+  const fit = () => {
+    const el = $('term'); const cw = 7.85, ch = 17;
+    const cols = Math.max(20, Math.floor((el.clientWidth - 12) / cw)), rows = Math.max(5, Math.floor((el.clientHeight - 12) / ch));
+    if (term.cols !== cols || term.rows !== rows) term.resize(cols, rows);
+  };
+  const ro = new ResizeObserver(fit); ro.observe($('term')); fit();
+}
+
+/* ---------- emulator ---------- */
+try { const onClaude = /claude\.ai|claudeusercontent|anthropic/.test(location.hostname); document.getElementById('netnote').hidden = !onClaude; const q = new URLSearchParams(location.search); document.getElementById('relay').value = q.has('net') ? q.get('net') : (onClaude ? '' : 'apt'); } catch (e) {}
+let osNow = 'ubuntu';
+/* BIOS and kernel ship as base64 text (the host only serves text and web types) */
+const UB_CHUNKS = 10;
+const cache = {};
+async function getB64(name, label, base, span) {
+  if (cache[name]) return cache[name];
+  const r = await fetch(name + '.b64.txt');
+  if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
+  const total = +r.headers.get('Content-Length') || 0, rd = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $('ovtext').textContent = 'Fetching ' + label + ' ' + Math.round(got / 1048576) + ' MB';
+    $('ovbar').style.width = Math.round((base + (total ? Math.min(got / total, 1) : 0.5) * span) * 100) + '%';
+  }
+  const txt = new TextDecoder().decode(await new Blob(parts).arrayBuffer()).trim();
+  const bin = atob(txt);
+  const u8 = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+  return cache[name] = u8;
+}
+const imgCache = {};
+async function fetchImages(os) {
+  if (imgCache[os]) return imgCache[os];
+  const out = {};
+  const names = ['seabios', 'vgabios', 'linux-bzimage'];
+  const ub = os === 'ubuntu';
+  const steps = names.length + (ub ? 1 + UB_CHUNKS : 0);
+  let i = 0;
+  for (const n of names) { out[n] = (await getB64(n, n, i / steps, 1 / steps)).buffer; i++; }
+  if (ub) {
+    out.initrd = (await getB64('ubuntu-initrd', 'initrd', i / steps, 1 / steps)).buffer; i++;
+    const disk = new Uint8Array(176365568);
+    let off = 0;
+    for (let c = 0; c < UB_CHUNKS; c++) {
+      const nm = 'ubuntu-p0' + c;
+      const part = await getB64(nm, 'Ubuntu disk ' + (c + 1) + '/' + UB_CHUNKS, i / steps, 1 / steps); i++;
+      disk.set(part, off); off += part.length; delete cache[nm];
+    }
+    out.disk = disk.buffer;
+  }
+  return imgCache[os] = out;
+}
+async function boot(state) {
+  const os = $('os').value; osNow = os;
+  if (os === 'ubuntu' && +$('ram').value < 512) $('ram').value = '768';
+  const relay = $('relay').value;
+  const mb = +$('ram').value;
+  $('ramv').textContent = mb >= 1024 ? (mb / 1024) + ' GB' : mb + ' MB';
+  $('ov').hidden = false; $('ovtext').textContent = 'Fetching emulator, BIOS and kernel'; $('ovbar').style.width = '0';
+  setState('Loading', 'busy');
+  let img;
+  try { img = await fetchImages(os); }
+  catch (e) { $('ovtext').textContent = 'Could not load the machine images (' + e.message + '). Reload to retry.'; setState('Error'); return; }
+  $('ovtext').textContent = 'Starting the emulator';
+  try {
+  emu = new V86({
+      wasm_path: 'v86.wasm',
+      memory_size: mb * 1024 * 1024,
+      vga_memory_size: 16 * 1024 * 1024,
+      bios: { buffer: img.seabios },
+      vga_bios: { buffer: img.vgabios },
+      bzimage: { buffer: img['linux-bzimage'] },
+      ...(os === 'ubuntu' ? { initrd: { buffer: img.initrd }, hda: { buffer: img.disk } } : {}),
+      ...(relay === 'apt' ? { net_device: { type: 'ne2k', relay_url: 'fetch', cors_proxy: location.origin + '/apt?url=' } } : {}),
+      cmdline: os === 'ubuntu' ? 'console=ttyS0 tsc=reliable quiet loglevel=3 ubuntu.mode=quick' : 'console=ttyS0 console=tty0 tsc=reliable quiet loglevel=3 vt.global_cursor_default=1',
+      filesystem: {},
+      screen: { container: $('v86box'), use_graphical_text: true },
+      disable_speaker: true,
+      acpi: false,
+      autostart: true,
+      initial_state: state ? { buffer: state } : undefined,
+    });
+  } catch (e) {
+    emu = null; $('ov').hidden = false;
+    $('ovtext').textContent = mb + ' MB of RAM could not be allocated (' + e.message + '). Pick a smaller size.';
+    setState('Error'); return;
+  }
+  emu.keyboard_set_enabled(false);
+  emu.add_listener('download-progress', e => {
+    const pct = e.lengthComputable && e.total ? e.loaded / e.total : 0;
+    $('ovtext').textContent = 'Fetching ' + e.file_name + ' (' + (e.file_index + 1) + '/' + e.file_count + ') ' + Math.round(e.loaded / 1024) + ' KB';
+    $('ovbar').style.width = Math.round(((e.file_index + pct) / e.file_count) * 100) + '%';
+  });
+  emu.add_listener('download-error', e => { $('ovtext').textContent = 'Could not load ' + e.file_name + '. Reload to retry.'; setState('Error'); });
+  emu.add_listener('emulator-started', () => {
+    running = true; $('ov').hidden = true; setState('Running', 'on'); $('bPause').textContent = 'Pause';
+    for (const b of ['bPause', 'bReset', 'bFull', 'bCad', 'bSave', 'bGet']) $(b).disabled = false;
+    $('bLoad').disabled = !snapshot;
+    $('hint').hidden = document.activeElement === $('screen');
+  });
+  emu.add_listener('emulator-stopped', () => { running = false; setState('Paused'); $('bPause').textContent = 'Resume'; });
+  emu.add_listener('serial0-output-byte', b => term && term.write(Uint8Array.of(b)));
+  emu.add_listener('screen-set-size', d => {
+    $('vmode').textContent = d[2] ? d[0] + '×' + d[1] + ' · ' + d[2] + ' bpp' : 'text ' + d[0] + '×' + d[1];
+  });
+}
+setInterval(() => {
+  if (!emu || !running) { $('mips').textContent = running ? '–' : 'paused'; return; }
+  const n = emu.get_instruction_counter(), t = performance.now();
+  if (lastT) { const d = (n - lastIns) >>> 0; $('mips').textContent = (d / ((t - lastT) * 1000)).toFixed(0) + ' MIPS'; }
+  lastIns = n; lastT = t;
+}, 1000);
+
+/* ---------- focus: keyboard goes to the guest only while the screen has focus ---------- */
+const scr = $('screen');
+scr.addEventListener('focus', () => { emu && emu.keyboard_set_enabled(true); scr.classList.add('focus'); $('hint').hidden = true; });
+scr.addEventListener('blur', () => { emu && emu.keyboard_set_enabled(false); scr.classList.remove('focus'); if (running) $('hint').hidden = false; });
+scr.addEventListener('mousedown', () => { scr.focus(); if (emu && running && osNow === 'ubuntu') { try { emu.lock_mouse(); } catch (e) {} } });
+
+/* ---------- controls ---------- */
+$('bPause').onclick = () => { if (!emu) return; running ? emu.stop() : emu.run(); };
+$('bReset').onclick = () => { emu && emu.restart(); log('Restarted.'); };
+$('bFull').onclick = async () => { try { await scr.requestFullscreen(); scr.focus(); } catch (e) { log('Fullscreen was refused by the browser.'); } };
+$('bCad').onclick = () => { emu && emu.keyboard_send_scancodes([0x1D, 0x38, 0xE0, 0x53, 0xE0, 0xD3, 0xB8, 0x9D]); };
+$('mode').onchange = () => { gpu.mode = +$('mode').value; fullDirty = true; usePresenter(); };
+$('relay').onchange = () => { const u = new URL(location.href); u.searchParams.set('net', $('relay').value); location.href = u.href; };
+$('os').onchange = () => { if (emu) $('ram').onchange(); };
+$('ram').onchange = async () => {
+  if (!emu) return;
+  log('Rebooting with ' + $('ram').selectedOptions[0].textContent + ' of RAM…');
+  try { await emu.destroy(); } catch (e) {}
+  emu = null; running = false; snapshot = null; $('bLoad').disabled = true; boot();
+};
+function idb(fn) {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(IDB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const tx = r.result.transaction(STORE, 'readwrite'); const q = fn(tx.objectStore(STORE)); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); };
+  });
+}
+$('bSave').onclick = async () => {
+  if (!emu) return;
+  log('Saving snapshot…');
+  try {
+    snapshot = await emu.save_state();
+    $('bLoad').disabled = false;
+    let kept = '';
+    try { await idb(s => s.put({ ram: $('ram').value, buf: snapshot }, 'last')); kept = ' Kept in this browser too.'; } catch (e) {}
+    log('Snapshot saved (' + (snapshot.byteLength / 1048576).toFixed(1) + ' MB).' + kept);
+  } catch (e) { log('Snapshot failed: ' + e.message); }
+};
+$('bLoad').onclick = async () => {
+  if (!emu || !snapshot) return;
+  try { await emu.restore_state(snapshot); emu.run(); log('Snapshot restored.'); } catch (e) { log('Restore failed: ' + e.message); }
+};
+async function sendFiles(list) {
+  if (!emu || !list.length) return;
+  for (const f of list) {
+    try { await emu.create_file('/' + f.name, new Uint8Array(await f.arrayBuffer())); }
+    catch (e) { log('Could not send ' + f.name + ': ' + e.message); return; }
+  }
+  log('Sent ' + list.length + ' file' + (list.length > 1 ? 's' : '') + ' to /mnt/host/');
+}
+$('fIn').onchange = e => { sendFiles([...e.target.files]); e.target.value = ''; };
+document.addEventListener('dragover', e => { e.preventDefault(); $('app').classList.add('drop'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('app').classList.remove('drop'); });
+document.addEventListener('drop', e => { e.preventDefault(); $('app').classList.remove('drop'); sendFiles([...e.dataTransfer.files]); });
+$('bGet').onclick = async () => {
+  let p = $('gpath').value.trim() || '/';
+  p = p.replace(/^\/mnt\/host/, '') || '/';
+  try {
+    const data = await emu.read_file(p);
+    const txt = new TextDecoder().decode(data.subarray(0, 65536));
+    $('fileout').textContent = txt + (data.length > 65536 ? '\n… (' + data.length + ' bytes, first 64 KB shown)' : '');
+    $('bCopy').hidden = false;
+  } catch (e) { $('fileout').textContent = 'Not found in the shared folder: ' + p + '\nCopy it there first, e.g.  cp /etc/motd /mnt/host/'; $('bCopy').hidden = true; }
+};
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText($('fileout').textContent); log('Copied.'); } catch (e) { log('Copy was refused; select the text instead.'); } };
+
+window.__linuxTab = { gpu, src }; // handy for poking at the presenter from DevTools
+/* ---------- start ---------- */
+initTerm();
+initGPU();
+requestAnimationFrame(frame);
+(async () => {
+  let saved = null;
+  try { saved = await idb(s => s.get('last')); } catch (e) {}
+  if (saved && saved.buf) { snapshot = saved.buf; $('ram').value = saved.ram || '256'; log('A snapshot from your last visit is ready: press Restore.'); }
+  boot();
+})();
+}
+</script>
+</body>
+</html>
