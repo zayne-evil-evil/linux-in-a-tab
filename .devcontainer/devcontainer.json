@@ -1,0 +1,9 @@
+{
+  "name": "Linux in a Tab",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Linux in a Tab", "onAutoForward": "openBrowser" }
+  },
+  "postStartCommand": "nohup node serve.mjs 8080 > /tmp/linux-in-a-tab.log 2>&1 &"
+}

@@ -2,6 +2,13 @@
 
 Ubuntu 18.04 (i386) with an X11 desktop, running in the browser through the v86 emulator.
 
+## Run in GitHub Codespaces
+
+1. On this repo's GitHub page: **Code → Codespaces → Create codespace on main**.
+2. Wait for it to start. The page opens in a new tab on its own (port 8080). If it doesn't,
+   open the **Ports** tab and click the globe next to port 8080.
+3. If you closed it, run `node serve.mjs 8080` in the Codespace terminal and reopen port 8080.
+
 ## Deploy on Netlify
 
 1. In Netlify: **Add new site → Import an existing project → GitHub**, pick this repo.
@@ -10,7 +17,7 @@ Ubuntu 18.04 (i386) with an X11 desktop, running in the browser through the v86 
 
 ## Network
 
-The **Network → Ubuntu packages (apt)** option (on by default on Netlify) gives the guest an
+The **Network → Ubuntu packages (apt)** option (on by default outside claude.ai) gives the guest an
 emulated Ethernet card. Its HTTP requests go to this site's own `/apt` edge function
-(`netlify/edge-functions/apt.js`), which only fetches from Ubuntu's archive servers. So
+(`netlify/edge-functions/apt.js`, also used by `serve.mjs` in Codespaces), which only fetches from Ubuntu's archive servers. So
 `apt-get install <package>` works inside Ubuntu; other sites are refused.
