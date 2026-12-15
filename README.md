@@ -2,6 +2,11 @@
 
 Ubuntu 18.04 (i386) with an X11 desktop, running in the browser through the v86 emulator.
 
+## Run on Replit
+
+1. On replit.com: **Create App → Import from GitHub**, paste `https://github.com/zayne-evil-evil/linux-in-a-tab`.
+2. Press **Run**. A Webview opens with the page; use its "open in new tab" button for full size.
+
 ## Run in GitHub Codespaces
 
 1. On this repo's GitHub page: **Code → Codespaces → Create codespace on main**.

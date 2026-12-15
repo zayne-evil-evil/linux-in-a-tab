@@ -1,0 +1,14 @@
+modules = ["nodejs-20"]
+run = "node serve.mjs 8080"
+entrypoint = "serve.mjs"
+
+[nix]
+channel = "stable-24_05"
+
+[[ports]]
+localPort = 8080
+externalPort = 80
+
+[deployment]
+run = ["node", "serve.mjs", "8080"]
+deploymentTarget = "cloudrun"
