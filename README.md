@@ -14,11 +14,11 @@ Ubuntu 18.04 (i386) with an X11 desktop, running in the browser through the v86 
    open the **Ports** tab and click the globe next to port 8080.
 3. If you closed it, run `node serve.mjs 8080` in the Codespace terminal and reopen port 8080.
 
-## Deploy on Cloudflare Pages
+## Deploy on Cloudflare (Workers)
 
-1. Cloudflare dashboard: **Workers & Pages → Create → Pages → Connect to Git**, pick this repo.
-2. Framework preset **None**, build command empty, build output directory `/`.
-3. Deploy, then open the `*.pages.dev` address. `functions/apt.js` serves the `/apt` proxy.
+1. Cloudflare dashboard: **Workers & Pages → Create → Import a repository**, pick this repo.
+2. Keep the deploy command `npx wrangler deploy`; no build command is needed.
+3. `wrangler.jsonc` serves the site as static assets, and `worker.js` adds the `/apt` proxy.
 
 ## Deploy on Netlify
 
