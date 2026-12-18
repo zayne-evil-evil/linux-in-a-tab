@@ -20,6 +20,13 @@ Ubuntu 18.04 (i386) with an X11 desktop, running in the browser through the v86 
 2. Keep the deploy command `npx wrangler deploy`; no build command is needed.
 3. `wrangler.jsonc` serves the site as static assets, and `worker.js` adds the `/apt` proxy.
 
+## Deploy on Fly.io
+
+1. fly.io dashboard: **Launch an App → from GitHub**, pick this repo (it reads `fly.toml` and `Dockerfile`).
+   Or with the CLI: `fly launch --copy-config --no-deploy`, then `fly deploy`.
+2. If the name `linux-in-a-tab` is taken, change `app` in `fly.toml` (or pick a new name in the launcher).
+3. Open `https://<app>.fly.dev`. The machine stops when idle and starts on the next visit.
+
 ## Deploy on Netlify
 
 1. In Netlify: **Add new site → Import an existing project → GitHub**, pick this repo.

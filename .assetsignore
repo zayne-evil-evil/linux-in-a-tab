@@ -11,3 +11,7 @@ netlify.toml
 _headers
 README.md
 .wrangler/
+Dockerfile
+fly.toml
+.dockerignore
+.gitignore
