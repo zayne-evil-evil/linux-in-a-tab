@@ -120,7 +120,15 @@ pre#fileout:empty{display:none}
     </label>
     <span id="netnote" class="hint" hidden>Package downloads need the Netlify copy of this page; this host blocks them.</span>
     <label class="sel">RAM
-      <select id="ram" title="Guest RAM in MB. Big values need that much free memory on your Chromebook."><option value="64">64 MB</option><option value="128">128 MB</option><option value="256">256 MB</option><option value="512">512 MB</option><option selected value="768">768 MB</option><option value="1024">1 GB</option><option value="2048">2 GB</option><option value="3072">3 GB</option></select>
+      <select id="ram" title="Guest RAM. The v86 emulator supports up to 2 GB."><option value="64">64 MB</option><option value="128">128 MB</option><option value="256">256 MB</option><option value="512">512 MB</option><option selected value="768">768 MB</option><option value="1024">1 GB</option><option value="2048">2 GB (max)</option></select>
+    </label>
+    <label class="sel">Screen
+      <select id="res" title="Desktop resolution. Smaller is faster: every redraw is done in software.">
+        <option value="640x480">640×480 (fastest)</option>
+        <option value="800x600" selected>800×600</option>
+        <option value="1024x768">1024×768</option>
+        <option value="1280x720">1280×720</option>
+      </select>
     </label>
   </div>
   <div id="log"></div>
@@ -384,7 +392,7 @@ async function boot(state) {
       bzimage: { buffer: img['linux-bzimage'] },
       ...(os === 'ubuntu' ? { initrd: { buffer: img.initrd }, hda: { buffer: img.disk } } : {}),
       ...(relay === 'apt' ? { net_device: { type: 'ne2k', relay_url: 'fetch', cors_proxy: location.origin + '/apt?url=' } } : {}),
-      cmdline: os === 'ubuntu' ? 'console=ttyS0 tsc=reliable quiet loglevel=3 ubuntu.mode=quick' : 'console=ttyS0 console=tty0 tsc=reliable quiet loglevel=3 vt.global_cursor_default=1',
+      cmdline: os === 'ubuntu' ? 'console=ttyS0 tsc=reliable quiet loglevel=3 mitigations=off nowatchdog ubuntu.mode=quick video=' + $('res').value : 'console=ttyS0 console=tty0 tsc=reliable quiet loglevel=3 vt.global_cursor_default=1',
       filesystem: {},
       screen: { container: $('v86box'), use_graphical_text: true },
       disable_speaker: true,
@@ -435,6 +443,16 @@ $('bReset').onclick = () => { emu && emu.restart(); log('Restarted.'); };
 $('bFull').onclick = async () => { try { await scr.requestFullscreen(); scr.focus(); } catch (e) { log('Fullscreen was refused by the browser.'); } };
 $('bCad').onclick = () => { emu && emu.keyboard_send_scancodes([0x1D, 0x38, 0xE0, 0x53, 0xE0, 0xD3, 0xB8, 0x9D]); };
 $('mode').onchange = () => { gpu.mode = +$('mode').value; fullDirty = true; usePresenter(); };
+
+/* RAM limits: v86 handles at most 2 GB of guest RAM (more crashes the guest), on any computer. */
+(() => {
+  const dev = navigator.deviceMemory || 0; // browsers report at most 8
+  let cap = 2048;
+  if (dev && dev < 8) cap = Math.min(cap, Math.max(512, dev * 1024 - 1024));
+  for (const o of [...$('ram').options]) if (+o.value > cap) o.remove();
+  if (+$('ram').value > cap) $('ram').value = String([...$('ram').options].pop().value);
+})();
+$('res').onchange = () => { if (emu) $('ram').onchange(); };
 $('relay').onchange = () => { const u = new URL(location.href); u.searchParams.set('net', $('relay').value); location.href = u.href; };
 $('os').onchange = () => { if (emu) $('ram').onchange(); };
 $('ram').onchange = async () => {
